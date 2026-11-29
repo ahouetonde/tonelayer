@@ -1,0 +1,74 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "tonelayer"
+version = "0.1.0"
+description = "Multi-layer tonal annotation and TTS dataset QA toolkit for tonal languages with pluggable language adapters."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+authors = [
+    { name = "Arnaud", email = "ahouetonde@gmail.com" }
+]
+keywords = [
+    "nlp",
+    "tts",
+    "speech",
+    "tonal-languages",
+    "fongbe",
+    "fon",
+    "phonology",
+    "dataset-qa",
+    "low-resource-languages",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Multimedia :: Sound/Audio :: Speech",
+    "Topic :: Text Processing :: Linguistic",
+]
+dependencies = []
+
+[project.optional-dependencies]
+audio = [
+    "praat-parselmouth>=0.4.3",
+]
+audio-librosa = [
+    "librosa>=0.10.0",
+    "numpy>=1.24.0",
+]
+dev = [
+    "pytest>=7.4.0",
+    "ruff>=0.4.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/ahouetonde/tonelayer"
+Repository = "https://github.com/ahouetonde/tonelayer"
+Issues = "https://github.com/ahouetonde/tonelayer/issues"
+
+[project.scripts]
+tonelayer = "tonelayer.cli:main"
+
+[project.entry-points."tonelayer.adapters"]
+fon = "tonelayer.adapters.fon:FonAdapter"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"

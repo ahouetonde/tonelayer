@@ -1,0 +1,50 @@
+name: "1. Fix an existing rule"
+description: "Report a tone prediction error, false conflict, misclassified word, or refine a syllabification/context rule."
+title: "[Rule] "
+labels: ["rule-correction"]
+body:
+  - type: input
+    id: lang
+    attributes:
+      label: Target language
+      description: ISO 639-3 code or language name (e.g. fon / Fongbe).
+      placeholder: "fon"
+    validations:
+      required: true
+  - type: dropdown
+    id: layer
+    attributes:
+      label: Affected layer
+      options:
+        - Syllabification / graphic parsing
+        - Unambiguous lexicon
+        - Context rule (ambiguous minimal pair/triplet)
+        - Depressor consonants / phonology
+        - Acoustic F0 layer
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Example word or sentence
+      description: Provide the exact input showing the issue.
+      placeholder: "Example: Mɛjitɔ azɔmɛvi lɛ tɔn kplé ɖo sibigbe"
+    validations:
+      required: true
+  - type: textarea
+    id: current_vs_expected
+    attributes:
+      label: Current output vs. expected output
+      description: Specify the currently predicted tone/profile and the expected one.
+      placeholder: |
+        - Current  : tɔn -> H (tɔ́n)
+        - Expected : tɔn -> L (tɔn, possessive after plural lɛ́)
+    validations:
+      required: true
+  - type: textarea
+    id: rationale
+    attributes:
+      label: Linguistic justification / reference
+      description: Explain why (syntactic context, minimal pair, dictionary or academic reference).
+    validations:
+      required: true

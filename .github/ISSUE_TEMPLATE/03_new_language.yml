@@ -1,0 +1,41 @@
+name: "3. Propose a new language"
+description: "Propose adding a new tonal language adapter to tonelayer."
+title: "[New language] "
+labels: ["new-language"]
+body:
+  - type: input
+    id: lang_name
+    attributes:
+      label: Language name and ISO 639-3 code
+      placeholder: "Example: Yorùbá (yor), Eʋegbe (ewe), Gungbe (guw)"
+    validations:
+      required: true
+  - type: textarea
+    id: tone_inventory
+    attributes:
+      label: Tone inventory and orthographic conventions
+      description: List underlying and surface tones, diacritics used, and the status of unmarked vowels.
+      placeholder: |
+        - Tones: High (á), Low (à), Mid (unmarked)
+        - Tone-bearing units: vowels + syllabic nasals (ń, ǹ, ḿ)
+    validations:
+      required: true
+  - type: textarea
+    id: examples
+    attributes:
+      label: Example minimal pairs and test sentences
+      description: Provide representative examples with their expected tonal profiles.
+    validations:
+      required: true
+  - type: textarea
+    id: references
+    attributes:
+      label: Available academic or official references
+      description: Grammars, dictionaries, orthography standards, lexicons, or open corpora.
+  - type: checkboxes
+    id: willing_to_pr
+    attributes:
+      label: Implementation
+      options:
+        - label: I am willing to open a Pull Request to implement the adapter
+        - label: I can review and validate rules as a linguist / native speaker

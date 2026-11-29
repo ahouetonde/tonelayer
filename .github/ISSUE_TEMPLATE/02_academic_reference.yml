@@ -1,0 +1,45 @@
+name: "2. Provide an academic or official reference"
+description: "Share a paper, grammar, dictionary, or official orthography standard to back up or refine a rule."
+title: "[Reference] "
+labels: ["academic-reference"]
+body:
+  - type: input
+    id: lang
+    attributes:
+      label: Target language
+      placeholder: "fon, yor, ewe..."
+    validations:
+      required: true
+  - type: textarea
+    id: citation
+    attributes:
+      label: Full bibliographic citation
+      description: Author(s), year, title, publisher / journal, pages, DOI / ISBN if available.
+      placeholder: "Example: Lefebvre, C. & Brousseau, A.-M. (2002). A Grammar of Fongbe. Mouton de Gruyter, Ch. 2."
+    validations:
+      required: true
+  - type: dropdown
+    id: resource_type
+    attributes:
+      label: Resource type
+      options:
+        - Grammar / academic monograph
+        - Journal article / conference paper / thesis
+        - Reference dictionary
+        - Official orthography standard (CENALA, DGLN, ministry...)
+        - Annotated corpus / TTS audio resource
+    validations:
+      required: true
+  - type: input
+    id: url
+    attributes:
+      label: URL / DOI (optional)
+      description: Direct link to the paper, open-access PDF, HAL, Zenodo, SIL, etc.
+      placeholder: "https://..."
+  - type: textarea
+    id: rules_supported
+    attributes:
+      label: Rule(s) supported or refined
+      description: Which existing (or proposed) rules does this source support or nuance? You can also drag-and-drop an open-access PDF or note directly into this field, or add it under `resources/<lang>/` via Pull Request.
+    validations:
+      required: true
