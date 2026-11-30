@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "tonelayer"
 version = "0.1.0"
-description = "Multi-layer tonal annotation and TTS dataset QA toolkit for tonal languages with pluggable language adapters."
+description = "Simple, extensible tone extraction and normalization toolkit for tonal languages (text in -> tones out) with pluggable language adapters."
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.10"
@@ -15,7 +15,6 @@ authors = [
 keywords = [
     "nlp",
     "tts",
-    "speech",
     "tonal-languages",
     "fongbe",
     "fon",
@@ -33,19 +32,11 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
-    "Topic :: Multimedia :: Sound/Audio :: Speech",
     "Topic :: Text Processing :: Linguistic",
 ]
 dependencies = []
 
 [project.optional-dependencies]
-audio = [
-    "praat-parselmouth>=0.4.3",
-]
-audio-librosa = [
-    "librosa>=0.10.0",
-    "numpy>=1.24.0",
-]
 dev = [
     "pytest>=7.4.0",
     "ruff>=0.4.0",

@@ -93,7 +93,6 @@ Optional hooks you can override as needed:
 - `normalize_key(word)`: normalize language-specific orthographic variants (e.g. `ð -> ɖ`, `ε -> ɛ`).
 - `build_default_lexicon()` and `lookup_lexicon(word, lexicon)`: unambiguous lexicon + productive morphology.
 - `is_ambiguous(base)`, `ambiguous_forms(base)`, `resolve_context(tokens, bases, index, text=...)`: contextual disambiguation.
-- `classify_f0(f0_median_st, slope_st)` and `is_audio_text_conflict(text_tone, audio_tone)`: language-specific F0 calibration and surface tolerances.
 - `detect_convention(syllables)`: orthographic convention detection.
 
 #### 3. Register the adapter

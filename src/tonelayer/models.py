@@ -1,4 +1,4 @@
-"""Typed data models for multi-layer tonal annotation and TTS dataset QA."""
+"""Typed data models for tonal annotation and dataset QA."""
 
 from __future__ import annotations
 
@@ -27,30 +27,8 @@ class ContextResolution:
 
 
 @dataclass
-class AudioToneMeasurement:
-    """Speaker-normalized F0 measurement (in semitones) over a syllable interval."""
-
-    audio_tone: str | None
-    f0_median_st: float | None
-    slope_st: float | None
-    start_s: float
-    end_s: float
-    voiced: bool
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "audio_tone": self.audio_tone,
-            "f0_median_st": round(self.f0_median_st, 2) if self.f0_median_st is not None else None,
-            "slope_st": round(self.slope_st, 2) if self.slope_st is not None else None,
-            "start_s": round(self.start_s, 3),
-            "end_s": round(self.end_s, 3),
-            "voiced": self.voiced,
-        }
-
-
-@dataclass
 class SyllableAnnotation:
-    """Complete tonal annotation of a single syllable after layer fusion."""
+    """Complete tonal annotation of a single syllable."""
 
     syllable: str
     vowel: str
@@ -66,8 +44,6 @@ class SyllableAnnotation:
     expected_tone: str | None = None
     rule: str | None = None
     candidates: list[str] | None = None
-    audio: AudioToneMeasurement | None = None
-    audio_conflict: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         data: dict[str, Any] = {
@@ -89,10 +65,6 @@ class SyllableAnnotation:
             data["rule"] = self.rule
         if self.candidates is not None:
             data["candidates"] = self.candidates
-        if self.audio is not None:
-            data["audio"] = self.audio.to_dict()
-        if self.audio_conflict:
-            data["audio_conflict"] = True
         return data
 
 
@@ -126,7 +98,7 @@ class WordAnnotation:
 
 @dataclass
 class TTSQualityReport:
-    """Quality-assurance metrics for filtering and auditing a TTS dataset utterance."""
+    """Quality-assurance metrics for auditing a transcription before TTS training."""
 
     syllable_count: int
     resolved_count: int

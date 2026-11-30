@@ -1,6 +1,6 @@
 ## Contribution Type
 
-- [ ] **1. Fix an existing rule** (lexicon, context, syllabification, F0)
+- [ ] **1. Fix an existing rule** (lexicon, context, syllabification)
 - [ ] **2. Add / update an academic or official reference** (`resources/<lang>/REFERENCES.md`)
 - [ ] **3. New language adapter**
 - [ ] Other technical improvement / documentation

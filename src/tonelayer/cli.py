@@ -9,7 +9,6 @@ from pathlib import Path
 from typing import Any
 
 from tonelayer.adapters.registry import list_adapters
-from tonelayer.core.audio_f0 import AudioToneAnalyzer, load_alignments
 from tonelayer.core.pipeline import ToneAnnotator
 from tonelayer.io_utils import format_qa_report, parse_input_file, serialize_output
 
@@ -17,7 +16,7 @@ from tonelayer.io_utils import format_qa_report, parse_input_file, serialize_out
 def build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="tonelayer",
-        description="Multi-layer tonal annotation and TTS dataset QA for tonal languages.",
+        description="Extract and normalize tones from text transcriptions (text in -> tones out).",
     )
     parser.add_argument(
         "text",
@@ -49,27 +48,22 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "-o",
         "--output",
         type=Path,
-        help="Output JSON / JSONL file path (defaults to stdout).",
+        help="Output file path (defaults to stdout).",
+    )
+    parser.add_argument(
+        "--tones-only",
+        action="store_true",
+        help="Output plain text tone profiles only (e.g. L-L-H L-LH-L-H) instead of JSON.",
     )
     parser.add_argument(
         "--jsonl",
         action="store_true",
-        help="Emit JSON Lines (one JSON object per utterance, ideal for large TTS datasets).",
+        help="Emit JSON Lines (one JSON object per line).",
     )
     parser.add_argument(
         "--lexicon",
         type=Path,
         help="Additional custom tonal lexicon file (.json or .tsv/.txt).",
-    )
-    parser.add_argument(
-        "--audio",
-        type=Path,
-        help="Audio file (.wav/.mp3) to enable the acoustic F0 layer (requires --alignments).",
-    )
-    parser.add_argument(
-        "--alignments",
-        type=Path,
-        help="Word timestamp alignment JSON file (WhisperX / MFA) paired with --audio.",
     )
     parser.add_argument(
         "--no-lexicon",
@@ -94,7 +88,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--report",
         action="store_true",
-        help="Print a summary TTS QA report to stderr.",
+        help="Print a summary QA report to stderr.",
     )
     parser.add_argument(
         "--compact",
@@ -121,60 +115,40 @@ def main(argv: list[str] | None = None) -> int:
         fallback_unmarked=args.fallback_unmarked,
     )
 
-    audio_analyzer = None
-    alignments = None
-    if args.audio is not None:
-        if args.alignments is None:
-            parser.error("--audio requires --alignments (word timestamp JSON file).")
-        audio_analyzer = AudioToneAnalyzer(args.audio)
-        alignments = load_alignments(args.alignments)
-
+    single_mode = False
     if args.input is not None:
         entries = parse_input_file(args.input, col=args.col)
-        results = [
-            annotator.annotate(
-                text,
-                entry_id=entry_id,
-                audio_analyzer=audio_analyzer,
-                alignments=alignments,
-            )
-            for entry_id, text in entries
-        ]
-        output_data: Any = [r.to_dict() for r in results]
+        results = [annotator.annotate(text, entry_id=entry_id) for entry_id, text in entries]
     elif args.text is not None:
-        single = annotator.annotate(
-            args.text,
-            audio_analyzer=audio_analyzer,
-            alignments=alignments,
-        )
-        results = [single]
-        output_data = single.to_dict()
+        single_mode = True
+        results = [annotator.annotate(args.text)]
     elif not sys.stdin.isatty():
         stdin_text = sys.stdin.read().strip()
         if not stdin_text:
             parser.error("Standard input is empty.")
         lines = [line for line in stdin_text.splitlines() if line.strip()]
         if len(lines) == 1:
-            single = annotator.annotate(
-                lines[0],
-                audio_analyzer=audio_analyzer,
-                alignments=alignments,
-            )
-            results = [single]
-            output_data = single.to_dict()
+            single_mode = True
+            results = [annotator.annotate(lines[0])]
         else:
-            results = [
-                annotator.annotate(line, entry_id=str(idx))
-                for idx, line in enumerate(lines, start=1)
-            ]
-            output_data = [r.to_dict() for r in results]
+            results = [annotator.annotate(line, entry_id=str(idx)) for idx, line in enumerate(lines, start=1)]
     else:
         parser.error("Provide input text as an argument, a file with -i, or via stdin.")
 
     if args.report:
         print(format_qa_report(results, annotator.adapter), file=sys.stderr)
 
-    serialized = serialize_output(output_data, jsonl=args.jsonl, compact=args.compact)
+    if args.tones_only:
+        if single_mode:
+            serialized = results[0].global_profile
+        else:
+            serialized = "\n".join(
+                f"{r.entry_id}\t{r.global_profile}" if r.entry_id is not None else r.global_profile
+                for r in results
+            )
+    else:
+        output_data: Any = results[0].to_dict() if single_mode else [r.to_dict() for r in results]
+        serialized = serialize_output(output_data, jsonl=args.jsonl, compact=args.compact)
 
     if args.output is not None:
         args.output.write_text(serialized + "\n", encoding="utf-8")

@@ -1,10 +1,9 @@
-"""Language-agnostic multi-layer tonal annotation engine.
+"""Language-agnostic text-to-tones annotation engine.
 
-Orchestrates up to three layers for any `LanguageAdapter`:
-  1. Graphic layer    : Unicode diacritics present in text (never assumes a default tone).
-  2. Linguistic layer : unambiguous lexicon + contextual disambiguation rules.
-  3. Acoustic layer   : optional speaker-normalized F0 measurement over aligned audio.
-  4. TTS QA report    : resolution rate, restored accents, OOV list, and conflict flags.
+Given a text transcription and a `LanguageAdapter`:
+  1. Syllabifies each word and reads explicit Unicode diacritics.
+  2. Resolves and verifies tones using the adapter's unambiguous lexicon and context rules.
+  3. Marks unknown unmarked vowels as `unresolved` (`?`) instead of guessing.
 """
 
 from __future__ import annotations
@@ -14,7 +13,6 @@ from typing import Any
 
 from tonelayer.adapters.base import LanguageAdapter
 from tonelayer.adapters.registry import get_adapter
-from tonelayer.core.audio_f0 import AudioToneAnalyzer
 from tonelayer.core.unicode_tones import preserve_initial_case
 from tonelayer.models import (
     GraphicSyllable,
@@ -26,7 +24,7 @@ from tonelayer.models import (
 
 
 class ToneAnnotator:
-    """Configurable tonal annotator backed by a pluggable language adapter."""
+    """Configurable text-to-tones annotator backed by a pluggable language adapter."""
 
     def __init__(
         self,
@@ -212,59 +210,13 @@ class ToneAnnotator:
                 )
         return resolved
 
-    def _attach_audio(
-        self,
-        words: list[WordAnnotation],
-        analyzer: AudioToneAnalyzer,
-        alignments: list[dict[str, Any]],
-    ) -> None:
-        align_idx = 0
-        n_align = len(alignments)
-
-        for word in words:
-            if not word.syllables or align_idx >= n_align:
-                continue
-
-            target_base = self.adapter.normalize_key(word.word)
-            matched = None
-            for offset in range(min(3, n_align - align_idx)):
-                cand = alignments[align_idx + offset]
-                cand_word = str(cand.get("word") or cand.get("text") or "")
-                if not cand_word or self.adapter.normalize_key(cand_word) == target_base:
-                    matched = cand
-                    align_idx = align_idx + offset + 1
-                    break
-            if matched is None:
-                continue
-
-            measurements = analyzer.measure_word_syllables(
-                float(matched["start"]),
-                float(matched["end"]),
-                len(word.syllables),
-                classifier=self.adapter.classify_f0,
-            )
-
-            for syl, meas in zip(word.syllables, measurements):
-                syl.audio = meas
-                if syl.tone is None and meas.audio_tone is not None:
-                    syl.tone = meas.audio_tone
-                    syl.tone_name = self._tone_name(meas.audio_tone)
-                    syl.source = "audio_f0"
-                    syl.confidence = "medium"
-                    syl.candidates = None
-                elif self.adapter.is_audio_text_conflict(syl.tone, meas.audio_tone):
-                    syl.audio_conflict = True
-                    syl.conflict = True
-
     def annotate(
         self,
         text: str,
         *,
         entry_id: str | None = None,
-        audio_analyzer: AudioToneAnalyzer | None = None,
-        alignments: list[dict[str, Any]] | None = None,
     ) -> UtteranceAnnotation:
-        """Annotate a full utterance or transcription."""
+        """Annotate a full sentence or transcription."""
         cleaned = self.adapter.clean_text(text).strip()
         raw_tokens = self.adapter.tokenize(cleaned)
         bases = [self.adapter.normalize_key(tok) for tok in raw_tokens]
@@ -320,9 +272,6 @@ class ToneAnnotator:
                 )
             )
 
-        if audio_analyzer is not None and alignments is not None:
-            self._attach_audio(words_out, audio_analyzer, alignments)
-
         all_syls = [s for w in words_out for s in w.syllables]
         syl_count = len(all_syls)
         resolved_count = sum(1 for s in all_syls if s.tone is not None)
@@ -344,8 +293,6 @@ class ToneAnnotator:
                     }
                     if s.expected_tone is not None:
                         item["expected_tone"] = s.expected_tone
-                    if s.audio_conflict and s.audio is not None:
-                        item["audio_tone"] = s.audio.audio_tone
                     conflicts.append(item)
 
         qa = TTSQualityReport(

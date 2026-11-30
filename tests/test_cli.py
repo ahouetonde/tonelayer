@@ -21,6 +21,13 @@ class TestCLI(unittest.TestCase):
         data = json.loads(buf.getvalue())
         self.assertTrue(any(item["lang_code"] == "fon" for item in data))
 
+    def test_tones_only_single_sentence(self) -> None:
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = main(["--lang", "fon", "--tones-only", "Mɛjitɔ́ azɔ̌mɛví lɛ́ tɔn kplé ɖo síbígbe"])
+        self.assertEqual(rc, 0)
+        self.assertEqual(buf.getvalue().strip(), "L-L-H L-LH-L-H H L H L H-H-L")
+
     def test_direct_text_and_report(self) -> None:
         out_buf = io.StringIO()
         err_buf = io.StringIO()

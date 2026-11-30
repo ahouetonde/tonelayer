@@ -29,7 +29,7 @@ def _is_depressor_onset(onset_bases: list[str]) -> bool:
 
 
 class FonAdapter(LanguageAdapter):
-    """Full Fongbe adapter (syllabifier, lexicon, 65 context rules, depressor & F0 phonology)."""
+    """Fongbe adapter (syllabifier, ~520 lexicon entries, 65 context rules, depressor onsets)."""
 
     lang_code = "fon"
     lang_name = "Fongbe (Fon)"
@@ -127,15 +127,3 @@ class FonAdapter(LanguageAdapter):
         text: str,
     ) -> ContextResolution | None:
         return resolve_ambiguous_word(tokens, bases, index, has_question_mark=("?" in text))
-
-    def is_audio_text_conflict(self, text_tone: str | None, audio_tone: str | None) -> bool:
-        """Allow phonologically compatible Fongbe surface realizations (L->M, H->LH/M, LH->H/M)."""
-        if text_tone is None or audio_tone is None or text_tone == audio_tone:
-            return False
-        if text_tone == "L" and audio_tone == "M":
-            return False
-        if text_tone == "H" and audio_tone in ("LH", "M"):
-            return False
-        if text_tone == "LH" and audio_tone in ("H", "M"):
-            return False
-        return True

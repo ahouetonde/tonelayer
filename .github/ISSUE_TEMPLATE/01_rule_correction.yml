@@ -20,7 +20,6 @@ body:
         - Unambiguous lexicon
         - Context rule (ambiguous minimal pair/triplet)
         - Depressor consonants / phonology
-        - Acoustic F0 layer
     validations:
       required: true
   - type: textarea

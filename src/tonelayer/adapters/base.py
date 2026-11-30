@@ -2,8 +2,8 @@
 
 To add support for a new tonal language (e.g. Yoruba, Ewe, Gungbe, Igbo,
 Vietnamese, Mandarin), subclass `LanguageAdapter` and implement at minimum
-`lang_code`, `lang_name`, and `syllabify()`. Lexicon, context rules, and
-acoustic F0 overrides can be added incrementally.
+`lang_code`, `lang_name`, and `syllabify()`. Lexicon and contextual
+disambiguation rules can be added incrementally.
 """
 
 from __future__ import annotations
@@ -13,7 +13,6 @@ import unicodedata
 from abc import ABC, abstractmethod
 from pathlib import Path
 
-from tonelayer.core.audio_f0 import default_classify_f0
 from tonelayer.core.unicode_tones import (
     DEFAULT_COMBINING_TONES,
     DEFAULT_WORD_RE,
@@ -64,7 +63,7 @@ class LanguageAdapter(ABC):
         """Tone-stripped lookup key used by the lexicon and context rules."""
         return strip_combining_marks(word)
 
-    # --- Layer 1: Graphic syllabification (required) ---
+    # --- Syllabification (required) ---
 
     @abstractmethod
     def syllabify(self, word: str) -> list[GraphicSyllable]:
@@ -77,7 +76,7 @@ class LanguageAdapter(ABC):
             for s in self.syllabify(canonical_word)
         ]
 
-    # --- Layer 2: Unambiguous lexicon (optional) ---
+    # --- Unambiguous lexicon (optional) ---
 
     def build_default_lexicon(self) -> dict[str, str]:
         """Return the built-in {normalized_key: canonical_form} dictionary."""
@@ -118,7 +117,7 @@ class LanguageAdapter(ABC):
         """Look up a word in the lexicon (override to support productive morphology)."""
         return lexicon.get(self.normalize_key(word))
 
-    # --- Layer 2b: Ambiguous pairs/triplets & context rules (optional) ---
+    # --- Ambiguous minimal pairs & context rules (optional) ---
 
     def is_ambiguous(self, base: str) -> bool:
         """Return True if the tone-stripped base belongs to a tonal minimal pair/triplet."""
@@ -139,17 +138,7 @@ class LanguageAdapter(ABC):
         """Disambiguate tokens[index] using surrounding context, or return None."""
         return None
 
-    # --- Layer 3: Acoustic F0 & convention detection (overridable) ---
-
-    def classify_f0(self, f0_median_st: float, slope_st: float) -> str:
-        """Map an F0 measurement (relative semitones + slope) to a tone label."""
-        return default_classify_f0(f0_median_st, slope_st)
-
-    def is_audio_text_conflict(self, text_tone: str | None, audio_tone: str | None) -> bool:
-        """Return True when a text-resolved tone strongly contradicts an acoustic F0 tone."""
-        if text_tone is None or audio_tone is None or text_tone == audio_tone:
-            return False
-        return True
+    # --- Orthographic convention detection (optional) ---
 
     def detect_convention(self, syllables: list[GraphicSyllable]) -> str:
         """Estimate the orthographic marking convention used in an utterance."""

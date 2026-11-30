@@ -2,19 +2,19 @@
 
 # tonelayer
 
-**Multi-layer tonal annotation & TTS dataset QA toolkit for tonal languages**
+**Text in → Tones out.**
 
-*Pluggable language adapters · Zero core dependencies · Optional acoustic F0 verification*
+*Simple, extensible tonal annotation for tonal languages · Zero dependencies · Pluggable language adapters*
 
 [![CI](https://github.com/ahouetonde/tonelayer/actions/workflows/ci.yml/badge.svg)](https://github.com/ahouetonde/tonelayer/actions/workflows/ci.yml)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/downloads/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2ea44f.svg)](LICENSE)
-[![Zero Dependencies](https://img.shields.io/badge/core%20deps-0-blueviolet)](#installation)
+[![Zero Dependencies](https://img.shields.io/badge/dependencies-0-blueviolet)](#installation)
 [![Languages](https://img.shields.io/badge/adapters-fon%20%28Fongbe%29-orange)](#supported-languages)
 
-[Why tonelayer?](#-why-tonelayer) ·
-[Architecture](#-architecture) ·
+[What it does](#-what-it-does) ·
 [Quick Start](#-quick-start) ·
+[How it works](#-how-it-works) ·
 [Output Format](#-output-format) ·
 [Add a Language](#-plugging-in-a-new-language) ·
 [Contributing](#-contributing)
@@ -23,80 +23,82 @@
 
 ---
 
-## 🎯 Why tonelayer?
+## ⚡ What it does
 
-Building a high-quality **Text-to-Speech (TTS)** dataset for a tonal language (such as **Fongbe**) hits a recurring bottleneck: raw human and ASR transcriptions routinely mix **conflicting orthographic conventions** (e.g. grave-marked low tones vs. unmarked low tones), **omitted diacritics**, and **ambiguous tonal minimal pairs** (`ɖo` / `ɖó`, `yi` / `yí`, `xwe` / `xwé`, `tɔn` / `tɔ́n`).
+Give **`tonelayer`** a text sentence in a tonal language (even with missing accents). It outputs the **syllable-by-syllable tone sequence**, the **normalized text**, and tells you which tones are **verified** vs. **unknown (`?`)**.
 
-| Approach | Unmarked vowels (~50% of text) | Minimal pairs | Audio verification | TTS Dataset QA |
-|---|---|---|---|---|
-| **Naive diacritic reader** | Blindly labeled `L` (corrupts training data) | Ignored | None | None |
-| **`tonelayer`** | Confirmed via lexicon/context/F0, or explicitly marked `unresolved` (`?`) | Disambiguated by syntactic context rules | Optional speaker-normalized F0 (semitones) | Per-utterance `tts_qa` score, OOV list & conflict flags |
+```bash
+$ tonelayer --lang fon --tones-only "Mɛjitɔ́ azɔ̌mɛví lɛ́ tɔn kplé ɖo síbígbe"
+L-L-H L-LH-L-H H L H L H-H-L
+```
+
+It even restores omitted accents using the language's lexicon and context rules:
+
+```text
+Input           :  Mɛjitɔ  azɔmɛvi   lɛ  tɔn  kplé  ɖo  sibigbe
+Normalized text :  Mɛjitɔ́ azɔ̌mɛví  lɛ́ tɔn  kplé  ɖo  síbígbe
+Tones           :  L-L-H   L-LH-L-H  H   L    H     L   H-H-L
+```
 
 > [!IMPORTANT]
-> **`tonelayer` never guesses.** An unmarked vowel outside the lexicon and context rules is reported as `"tone": null`, `"source": "unresolved"` with explicit candidate tones — so noisy labels never silently enter your TTS training split.
+> **Why not just read diacritics?**
+> In real transcriptions (especially for TTS datasets), ~50% of vowels have no written accent — mixing true low tones, mid tones, and forgotten accents. Instead of blindly labeling every unmarked vowel `L`, `tonelayer` checks the lexicon and context rules, and marks anything still unknown as `?` (`unresolved`).
 
 ---
 
-## 🏗 Architecture
+## 🔍 How it works
 
 ```mermaid
 flowchart LR
-    A["Raw Transcription<br/>(.txt / .tsv / CLI)"] --> B["Layer 1: Graphic<br/>Unicode NFD/NFC &<br/>Syllabifier"]
-    B --> C["Layer 2: Language Adapter<br/>Unambiguous Lexicon +<br/>Context Rules + Phonology"]
-    C --> D["Layer 3: Acoustic F0<br/>(Optional)<br/>Semitone Pitch & Slope"]
-    E["Audio + Alignments<br/>(WhisperX / MFA)"] -.-> D
-    D --> F["Structured JSON / JSONL<br/>+ Normalized Text<br/>+ TTS QA Report"]
+    A["Input Text<br/>(sentence, .txt, or .tsv)"] --> B["Language Adapter<br/>1. Syllabifier & Diacritics<br/>2. Unambiguous Lexicon<br/>3. Context Rules"]
+    B --> C["Output<br/>Tones (text or JSON)<br/>+ Normalized Text<br/>+ QA Metrics"]
 ```
 
-- **Layer 1 — Graphic**: NFD/NFC diacritic parsing (`H`, `L`, `LH`, `HL`, `M`), stray-whitespace cleanup (`bɛ ́` → `bɛ́`), language-specific syllabification, and depressor-consonant flagging (`depressor: true/false`).
-- **Layer 2 — Linguistic (`LanguageAdapter`)**: unambiguous lexicon lookup (extensible via `--lexicon`), productive morphology, contextual disambiguation for tonal minimal pairs/triplets, and orthographic convention detection.
-- **Layer 3 — Acoustic F0 *(optional)***: speaker-normalized semitone F0 measurement via `praat-parselmouth` or `librosa` to resolve OOV syllables and catch audio/text contradictions before training.
+1. **Syllabify & read accents** — splits words into syllables (handling nasal vowels, double vowels, and elisions) and reads Unicode tone marks (`H` acute, `L` grave, `LH` caron, `HL` circumflex, `M` macron).
+2. **Verify with lexicon & context** — confirms unmarked tones on known words, restores missing accents, and disambiguates tonal minimal pairs (e.g. `ɖo` / `ɖó`, `yi` / `yí`, `xwe` / `xwé`, `tɔn` / `tɔ́n`).
+3. **Never guess on unknowns** — any unmarked vowel in an out-of-lexicon word stays `null` (`?`) with explicit candidates (`["L", "M"]`), and conflicts between written accents and rules are flagged in `tts_qa`.
 
 ---
 
 ## 🌍 Supported Languages
 
-| ISO 639-3 | Language | Aliases | Lexicon & Rules | References |
+| ISO 639-3 | Language | Aliases | Built-in Coverage | References |
 |---|---|---|---|---|
-| `fon` | **Fongbe (Fon)** | `fongbe`, `fongbè`, `fɔngbe` | ~520 unambiguous entries, `-gɔ́` ordinals, 65 contextual pairs/triplets, depressor consonants, F0 surface tolerances | [resources/fon/REFERENCES.md](resources/fon/REFERENCES.md) |
+| `fon` | **Fongbe (Fon)** | `fongbe`, `fongbè`, `fɔngbe` | Syllabifier, ~520 unambiguous words, `-gɔ́` ordinals, 65 contextual minimal pairs/triplets, depressor consonant flags | [resources/fon/REFERENCES.md](resources/fon/REFERENCES.md) |
 
 > [!TIP]
 > Want to plug in **Yoruba (`yor`)**, **Ewe (`ewe`)**, **Gungbe (`guw`)**, **Igbo (`ibo`)**, or another tonal language? See the 60-line working Yoruba example in [examples/custom_adapter_example.py](examples/custom_adapter_example.py).
 
 ---
 
-## ⚡ Quick Start
+## 🚀 Quick Start
 
 ### Installation
 
+Python 3.10+ only — **zero external dependencies**:
+
 ```bash
-# Core text engine (Python 3.10+, zero external dependencies)
 pip install -e .
-
-# Optional: acoustic F0 layer with Praat / Parselmouth (recommended)
-pip install -e ".[audio]"
-
-# Optional: acoustic F0 layer with librosa
-pip install -e ".[audio-librosa]"
 ```
 
 ### CLI
 
 ```bash
-# 1. List available language adapters
-tonelayer --list-langs
+# Plain text output (text in -> tones out)
+tonelayer --lang fon --tones-only "Mɛjitɔ́ azɔ̌mɛví lɛ́ tɔn kplé ɖo síbígbe"
+# -> L-L-H L-LH-L-H H L H L H-H-L
 
-# 2. Annotate a Fongbe sentence (restores omitted accents automatically)
+# Structured JSON output (syllables, tones, sources, conflicts, QA)
 tonelayer --lang fon "Mɛjitɔ azɔmɛvi lɛ tɔn kplé ɖo sibigbe"
 
-# 3. Audit a TSV dataset and print a TTS QA summary report
+# Process a .txt or .tsv file and print a QA summary report
 tonelayer --lang fon -i examples/sample_fon.tsv -o output.json --report
 
-# 4. Export JSON Lines for large TTS pipelines + custom lexicon
+# Export JSON Lines + custom lexicon for TTS dataset preparation
 tonelayer --lang fon -i dataset.tsv --col text --lexicon extra.tsv --jsonl -o tones.jsonl --report
 
-# 5. Cross-check with audio F0 (WhisperX / MFA word timestamps)
-tonelayer --lang fon "axɔ́sú ɔ́ wá" --audio sample.wav --alignments align.json
+# List available language adapters
+tonelayer --list-langs
 ```
 
 ### Python API
@@ -107,11 +109,11 @@ from tonelayer import ToneAnnotator
 annotator = ToneAnnotator(lang="fon")
 result = annotator.annotate("Mɛjitɔ azɔmɛvi lɛ tɔn kplé ɖo sibigbe")
 
-print(result.normalized_text)
-# Mɛjitɔ́ azɔ̌mɛví lɛ́ tɔn kplé ɖo síbígbe
-
 print(result.global_profile)
 # L-L-H L-LH-L-H H L H L H-H-L
+
+print(result.normalized_text)
+# Mɛjitɔ́ azɔ̌mɛví lɛ́ tɔn kplé ɖo síbígbe
 
 print(result.tts_qa.tts_ready, result.tts_qa.resolution_rate)
 # True 1.0
@@ -122,7 +124,7 @@ print(result.tts_qa.tts_ready, result.tts_qa.resolution_rate)
 ## 📦 Output Format
 
 <details>
-<summary><strong>Click to view full JSON output &amp; TTS QA report example</strong></summary>
+<summary><strong>Click to view full JSON output &amp; QA report example</strong></summary>
 
 ```json
 {
@@ -220,7 +222,7 @@ Top 15 unresolved OOVs     : []
 
 ## 🔌 Plugging in a New Language
 
-Subclass `tonelayer.LanguageAdapter` and register it either **in Python** or as an **installable pip plugin**:
+Subclass `tonelayer.LanguageAdapter` and register it in Python — or publish it as an installable plugin:
 
 ```python
 from tonelayer import GraphicSyllable, LanguageAdapter, register_adapter
@@ -237,7 +239,7 @@ class MyLanguageAdapter(LanguageAdapter):
         ...
 ```
 
-Or expose it from a standalone package via Python entry points:
+Or auto-register from a separate pip package via `pyproject.toml`:
 
 ```toml
 [project.entry-points."tonelayer.adapters"]
@@ -248,7 +250,7 @@ yor = "tonelayer_yoruba:YorubaAdapter"
 
 ## 🤝 Contributing
 
-Developers, linguists, researchers, and native speakers are all welcome. Pick one of the **3 contribution tracks** using our [GitHub Issue Templates](https://github.com/ahouetonde/tonelayer/issues/new/choose):
+Developers, linguists, researchers, and native speakers are all welcome. Choose one of the **3 contribution tracks** via our [GitHub Issue Templates](https://github.com/ahouetonde/tonelayer/issues/new/choose):
 
 | Track | What to contribute | Where it lives |
 |---|---|---|
@@ -256,7 +258,7 @@ Developers, linguists, researchers, and native speakers are all welcome. Pick on
 | **2. Provide an academic / official reference** | Share papers, grammars, dictionaries, official standards, or open-access PDFs backing up a rule | `resources/<lang>/REFERENCES.md` & `resources/<lang>/` |
 | **3. Propose a new language** | Submit a language spec (tone inventory, minimal pairs, sources) or implement a `LanguageAdapter` | `src/tonelayer/adapters/<lang>/` |
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) and [resources/README.md](resources/README.md) for guidelines.
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [resources/README.md](resources/README.md) for details.
 
 ---
 
@@ -268,17 +270,16 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) and [resources/README.md](resources/READ
 ```text
 tonelayer/
 ├── .github/
-│   ├── ISSUE_TEMPLATE/         # 3 structured contribution forms (rules, references, new languages)
+│   ├── ISSUE_TEMPLATE/         # 3 contribution forms (rules, references, new languages)
 │   ├── workflows/ci.yml        # GitHub Actions CI (Python 3.10 – 3.13)
 │   └── PULL_REQUEST_TEMPLATE.md
 ├── src/tonelayer/
-│   ├── models.py               # Typed dataclasses (Syllable, Word, Utterance, TTS QA)
+│   ├── models.py               # Typed dataclasses (Syllable, Word, Utterance, QA)
 │   ├── io_utils.py             # .txt/.tsv reader, JSON/JSONL writer, QA report
 │   ├── cli.py                  # `tonelayer` CLI
 │   ├── core/
 │   │   ├── unicode_tones.py    # NFD/NFC normalization & combining tone marks
-│   │   ├── audio_f0.py         # Speaker-normalized semitone F0 analyzer
-│   │   └── pipeline.py         # Language-agnostic multi-layer orchestrator
+│   │   └── pipeline.py         # Language-agnostic text-to-tones engine
 │   └── adapters/
 │       ├── base.py             # Abstract LanguageAdapter interface
 │       ├── registry.py         # Registry + entry_points plugin discovery
