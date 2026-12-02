@@ -1,4 +1,4 @@
-"""Typed data models for tonal annotation and dataset QA."""
+"""Typed data models: a rule, a syllable as written, and its tonal annotation."""
 
 from __future__ import annotations
 
@@ -7,8 +7,28 @@ from typing import Any
 
 
 @dataclass(frozen=True)
+class Rule:
+    """One linguistic rule of a language adapter, with the reference that supports it."""
+
+    id: str
+    kind: str  # "syllable", "tone" (reading of the orthography) or "surface" (pronounced tone)
+    statement: str
+    reference: str
+    experimental: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "kind": self.kind,
+            "statement": self.statement,
+            "reference": self.reference,
+            "experimental": self.experimental,
+        }
+
+
+@dataclass(frozen=True)
 class GraphicSyllable:
-    """Raw surface-orthography representation of a syllable / tone-bearing unit (TBU)."""
+    """A syllable as written: its text, its vowel and the tone mark it carries, if any."""
 
     syllable: str
     vowel: str
@@ -17,147 +37,75 @@ class GraphicSyllable:
     depressor: bool = False
 
 
-@dataclass(frozen=True)
-class ContextResolution:
-    """Result returned by a contextual disambiguation rule."""
-
-    form: str
-    rule: str
-    confidence: str = "high"
-
-
 @dataclass
 class SyllableAnnotation:
-    """Complete tonal annotation of a single syllable."""
+    """Tone of one syllable and the rules that produced it."""
 
     syllable: str
     vowel: str
     depressor: bool
-    graphic_tone: str | None
-    explicit: bool
-    tone: str | None
-    tone_name: str | None
-    source: str
-    confidence: str
-    accent_restored: bool = False
-    conflict: bool = False
-    expected_tone: str | None = None
-    rule: str | None = None
-    candidates: list[str] | None = None
+    written: str | None  # tone read from the accent, None when the vowel carries no accent
+    tone: str
+    rules: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
-        data: dict[str, Any] = {
+        return {
             "syllable": self.syllable,
             "vowel": self.vowel,
             "depressor": self.depressor,
-            "graphic_tone": self.graphic_tone,
-            "explicit": self.explicit,
+            "written": self.written,
             "tone": self.tone,
-            "tone_name": self.tone_name,
-            "source": self.source,
-            "confidence": self.confidence,
-            "accent_restored": self.accent_restored,
-            "conflict": self.conflict,
+            "rules": self.rules,
         }
-        if self.expected_tone is not None:
-            data["expected_tone"] = self.expected_tone
-        if self.rule is not None:
-            data["rule"] = self.rule
-        if self.candidates is not None:
-            data["candidates"] = self.candidates
-        return data
 
 
 @dataclass
 class WordAnnotation:
-    """Aggregated tonal annotation at the word level."""
-
     word: str
-    normalized_form: str
-    status: str
     syllables: list[SyllableAnnotation] = field(default_factory=list)
 
     @property
-    def tones(self) -> list[str | None]:
+    def tones(self) -> list[str]:
         return [s.tone for s in self.syllables]
 
     @property
     def profile(self) -> str:
-        return "-".join(t if t is not None else "?" for t in self.tones)
+        return "-".join(self.tones)
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "word": self.word,
-            "normalized_form": self.normalized_form,
-            "status": self.status,
-            "syllables": [s.to_dict() for s in self.syllables],
-            "tones": self.tones,
             "profile": self.profile,
-        }
-
-
-@dataclass
-class TTSQualityReport:
-    """Quality-assurance metrics for auditing a transcription before TTS training."""
-
-    syllable_count: int
-    resolved_count: int
-    unresolved_count: int
-    resolution_rate: float
-    unmarked_vowel_count: int
-    unmarked_resolved_count: int
-    accents_restored_count: int
-    conflict_count: int
-    tts_ready: bool
-    detected_convention: str
-    oov_words: list[str] = field(default_factory=list)
-    conflicts: list[dict[str, Any]] = field(default_factory=list)
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "syllable_count": self.syllable_count,
-            "resolved_count": self.resolved_count,
-            "unresolved_count": self.unresolved_count,
-            "resolution_rate": self.resolution_rate,
-            "unmarked_vowel_count": self.unmarked_vowel_count,
-            "unmarked_resolved_count": self.unmarked_resolved_count,
-            "accents_restored_count": self.accents_restored_count,
-            "conflict_count": self.conflict_count,
-            "tts_ready": self.tts_ready,
-            "detected_convention": self.detected_convention,
-            "oov_words": self.oov_words,
-            "conflicts": self.conflicts,
+            "syllables": [s.to_dict() for s in self.syllables],
         }
 
 
 @dataclass
 class UtteranceAnnotation:
-    """Complete tonal annotation for a sentence or transcription."""
-
     lang: str
     text: str
-    normalized_text: str
     words: list[WordAnnotation]
-    tts_qa: TTSQualityReport
+    level: str = "written"  # "written" or "surface"
     entry_id: str | None = None
 
     @property
-    def tones(self) -> list[str | None]:
+    def tones(self) -> list[str]:
         return [s.tone for w in self.words for s in w.syllables]
 
     @property
-    def global_profile(self) -> str:
+    def profile(self) -> str:
+        """Tones of the utterance: syllables joined by '-', words by a space."""
         return " ".join(w.profile for w in self.words if w.profile)
 
     def to_dict(self) -> dict[str, Any]:
         data: dict[str, Any] = {}
         if self.entry_id is not None:
             data["id"] = self.entry_id
-        data["lang"] = self.lang
-        data["text"] = self.text
-        data["normalized_text"] = self.normalized_text
-        data["global_profile"] = self.global_profile
-        data["tones"] = self.tones
-        data["tts_qa"] = self.tts_qa.to_dict()
-        data["words"] = [w.to_dict() for w in self.words]
+        data.update(
+            lang=self.lang,
+            text=self.text,
+            level=self.level,
+            tones=self.profile,
+            words=[w.to_dict() for w in self.words],
+        )
         return data

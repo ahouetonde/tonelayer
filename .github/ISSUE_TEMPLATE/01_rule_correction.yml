@@ -1,5 +1,5 @@
 name: "1. Fix an existing rule"
-description: "Report a tone prediction error, false conflict, misclassified word, or refine a syllabification/context rule."
+description: "Report a wrong tone or a wrong syllable cut, or propose a correction to a rule."
 title: "[Rule] "
 labels: ["rule-correction"]
 body:
@@ -17,8 +17,8 @@ body:
       label: Affected layer
       options:
         - Syllabification / graphic parsing
-        - Unambiguous lexicon
-        - Context rule (ambiguous minimal pair/triplet)
+        - Written tone (reading of accents)
+        - Pronounced tone (realization rule)
         - Depressor consonants / phonology
     validations:
       required: true

@@ -1,30 +1,35 @@
-"""tonelayer: text-to-tones extraction and normalization for tonal languages."""
+"""tonelayer: text in, tones out, with the rules of the language in between."""
 
 from tonelayer.adapters.base import LanguageAdapter
 from tonelayer.adapters.registry import get_adapter, list_adapters, register_adapter
 from tonelayer.core.pipeline import ToneAnnotator
 from tonelayer.models import (
-    ContextResolution,
     GraphicSyllable,
+    Rule,
     SyllableAnnotation,
-    TTSQualityReport,
     UtteranceAnnotation,
     WordAnnotation,
 )
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
+
+
+def tones(text: str, lang: str = "fon", *, surface: bool = False, variety: str | None = None) -> str:
+    """Return the tone string of a text, for instance 'L-L-H L-LH-L-H H'."""
+    return ToneAnnotator(lang, surface=surface, variety=variety).tones(text)
+
 
 __all__ = [
     "__version__",
+    "tones",
     "ToneAnnotator",
     "LanguageAdapter",
     "get_adapter",
     "list_adapters",
     "register_adapter",
-    "ContextResolution",
+    "Rule",
     "GraphicSyllable",
     "SyllableAnnotation",
     "WordAnnotation",
-    "TTSQualityReport",
     "UtteranceAnnotation",
 ]

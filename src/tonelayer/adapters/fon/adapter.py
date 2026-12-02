@@ -3,14 +3,9 @@
 from __future__ import annotations
 
 from tonelayer.adapters.base import LanguageAdapter
-from tonelayer.adapters.fon.context_rules import AMBIGUOUS_FORMS, resolve_ambiguous_word
-from tonelayer.adapters.fon.lexicon import (
-    build_default_lexicon,
-    lookup_fon_lexicon,
-    strip_fon_tones,
-)
+from tonelayer.adapters.fon import rules as fon_rules
 from tonelayer.core.unicode_tones import classify_combining_marks, iter_graphemes
-from tonelayer.models import ContextResolution, GraphicSyllable
+from tonelayer.models import GraphicSyllable, SyllableAnnotation
 
 BASE_VOWELS = frozenset({"a", "e", "ɛ", "i", "o", "ɔ", "u"})
 NASALIZABLE_VOWELS = frozenset({"a", "ɛ", "i", "ɔ", "u"})
@@ -29,7 +24,7 @@ def _is_depressor_onset(onset_bases: list[str]) -> bool:
 
 
 class FonAdapter(LanguageAdapter):
-    """Fongbe adapter (syllabifier, ~520 lexicon entries, 65 context rules, depressor onsets)."""
+    """Fongbe: syllable rules FON-S, orthographic tone rules FON-T, realization rules FON-P."""
 
     lang_code = "fon"
     lang_name = "Fongbe (Fon)"
@@ -41,13 +36,13 @@ class FonAdapter(LanguageAdapter):
         "LH": "rising",
         "HL": "falling",
         "M": "mid",
+        "!H": "downstepped high",
     }
-    unmarked_candidates = ("L", "M")
-    default_unmarked_tone = "L"
-    canonical_unmarked_tone = "L"
-
-    def normalize_key(self, word: str) -> str:
-        return strip_fon_tones(word)
+    mark_rules = {"H": "FON-T1", "L": "FON-T2", "LH": "FON-T3", "HL": "FON-T4", "M": "FON-T5"}
+    unmarked_tone = "L"
+    unmarked_rule = "FON-T6"
+    varieties = fon_rules.VARIETIES
+    rules = fon_rules.RULES
 
     def _syllabify_component(self, component: str) -> list[GraphicSyllable]:
         graphemes = iter_graphemes(component, char_map=FON_CHAR_MAP)
@@ -99,31 +94,16 @@ class FonAdapter(LanguageAdapter):
         return syllables
 
     def syllabify(self, word: str) -> list[GraphicSyllable]:
-        cleaned = self.clean_text(word)
         syllables: list[GraphicSyllable] = []
-        for part in cleaned.split("-"):
+        for part in self.clean_text(word).split("-"):
             if part:
                 syllables.extend(self._syllabify_component(part))
         return syllables
 
-    def build_default_lexicon(self) -> dict[str, str]:
-        return build_default_lexicon()
-
-    def lookup_lexicon(self, word: str, lexicon: dict[str, str]) -> str | None:
-        return lookup_fon_lexicon(word, lexicon)
-
-    def is_ambiguous(self, base: str) -> bool:
-        return base in AMBIGUOUS_FORMS
-
-    def ambiguous_forms(self, base: str) -> tuple[str, ...]:
-        return AMBIGUOUS_FORMS.get(base, ())
-
-    def resolve_context(
+    def apply_surface_rules(
         self,
-        tokens: list[str],
-        bases: list[str],
-        index: int,
+        words: list[list[SyllableAnnotation]],
         *,
-        text: str,
-    ) -> ContextResolution | None:
-        return resolve_ambiguous_word(tokens, bases, index, has_question_mark=("?" in text))
+        variety: str | None = None,
+    ) -> None:
+        fon_rules.apply_surface_rules(words, variety=variety)

@@ -1,93 +1,97 @@
-"""Unit tests for the Fongbe adapter (syllabification, lexicon, context rules)."""
+"""Fongbe: syllable rules, orthographic tone rules, realization rules."""
 
 from __future__ import annotations
 
 import unittest
 
-from tonelayer import ToneAnnotator
-from tonelayer.adapters.fon import FonAdapter
-from tonelayer.adapters.fon.context_rules import AMBIGUOUS_FORMS
-from tonelayer.adapters.fon.lexicon import build_default_lexicon
+from tonelayer import ToneAnnotator, get_adapter, tones
 
 
-class TestFonAdapter(unittest.TestCase):
-    def setUp(self) -> None:
-        self.adapter = FonAdapter()
-        self.annotator = ToneAnnotator(lang="fon")
+class TestFonSyllables(unittest.TestCase):
+    def cut(self, word: str) -> list[str]:
+        return [s.syllable for s in get_adapter("fon").syllabify(word)]
 
-    def test_lexicon_has_no_overlap_with_ambiguous_forms(self) -> None:
-        lexicon = build_default_lexicon()
-        overlaps = set(lexicon).intersection(AMBIGUOUS_FORMS)
-        self.assertEqual(overlaps, set())
+    def test_one_vowel_per_syllable(self) -> None:
+        self.assertEqual(self.cut("mɛjitɔ́"), ["mɛ", "ji", "tɔ́"])
+        self.assertEqual(self.cut("lɛ́ɛ"), ["lɛ́", "ɛ"])
+        self.assertEqual(self.cut("atɔ́ɔ́n"), ["a", "tɔ́", "ɔ́n"])
 
-    def test_syllabification_edge_cases(self) -> None:
-        cases = {
-            "axɔ́sú": [("a", None), ("xɔ́", "H"), ("sú", "H")],
-            "nǔnywɛ́": [("nǔ", "LH"), ("nywɛ́", "H")],
-            "tɛ́nnɛ": [("tɛ́n", "H"), ("nɛ", None)],
-            "hɛ̌nnu": [("hɛ̌n", "LH"), ("nu", None)],
-            "donu": [("do", None), ("nu", None)],
-            "dotóo": [("do", None), ("tó", "H"), ("o", None)],
-            "alǔunsun": [("a", None), ("lǔ", "LH"), ("un", None), ("sun", None)],
-            "atɔ́ɔ́n": [("a", None), ("tɔ́", "H"), ("ɔ́n", "H")],
-            "ɖ'ayǐ": [("ɖ'a", None), ("yǐ", "LH")],
-            "n'i": [("n'i", None)],
-            "wǐnnyáwínnyá": [("wǐn", "LH"), ("nyá", "H"), ("wín", "H"), ("nyá", "H")],
-            "nǔkún-yiya": [("nǔ", "LH"), ("kún", "H"), ("yi", None), ("ya", None)],
-            "bɛ ́": [("bɛ́", "H")],
-        }
-        for word, expected in cases.items():
-            syls = self.adapter.syllabify(word)
-            got = [(s.syllable, s.graphic_tone) for s in syls]
-            self.assertEqual(got, expected, f"Syllabification failed for {word}")
+    def test_nasal_vowels(self) -> None:
+        self.assertEqual(self.cut("tɔn"), ["tɔn"])
+        self.assertEqual(self.cut("kanɖé"), ["kan", "ɖé"])
+        self.assertEqual(self.cut("ɛnɛ"), ["ɛ", "nɛ"])
+        self.assertEqual(self.cut("anyi"), ["a", "nyi"])
 
-    def test_depressor_consonants_flagged(self) -> None:
-        syls = self.adapter.syllabify("azɔ̌mɛví")
-        # a (F), zɔ̌ (T), mɛ (F), ví (T)
-        self.assertEqual([s.depressor for s in syls], [False, True, False, True])
+    def test_digraphs_stay_in_the_onset(self) -> None:
+        self.assertEqual(self.cut("síbígbe"), ["sí", "bí", "gbe"])
+        self.assertEqual(self.cut("kplé"), ["kplé"])
+        self.assertEqual(self.cut("xwé"), ["xwé"])
 
-    def test_capital_eth_and_greek_epsilon_normalized(self) -> None:
-        self.assertEqual(self.adapter.normalize_key("Ðo"), "ɖo")
-        self.assertEqual(self.adapter.normalize_key("jε"), "jɛ")
-        res = self.annotator.annotate("Ðo jǐ hwenu ɔ́")
-        self.assertEqual(res.words[0].profile, "L")
-        self.assertEqual(res.words[1].profile, "LH")
+    def test_hyphen_and_elision(self) -> None:
+        self.assertEqual(self.cut("ɖ'é"), ["ɖ'é"])
+        self.assertEqual(len(self.cut("kpɛ́ɖé-kpɛ́ɖé")), 4)
 
-    def test_productive_ordinals_resolved(self) -> None:
-        res = self.annotator.annotate("azǎn ko nukún wegɔ́")
-        self.assertEqual(res.words[-1].profile, "L-H")
-        self.assertEqual(res.words[-1].status, "lexicon")
 
-    def test_unaccented_sentence_restored_via_lexicon_and_context(self) -> None:
-        res = self.annotator.annotate("Mɛjitɔ azɔmɛvi lɛ tɔn kplé ɖo sibigbe")
-        self.assertEqual(res.normalized_text, "Mɛjitɔ́ azɔ̌mɛví lɛ́ tɔn kplé ɖo síbígbe")
-        self.assertEqual(res.global_profile, "L-L-H L-LH-L-H H L H L H-H-L")
-        self.assertTrue(res.tts_qa.tts_ready)
-        self.assertEqual(res.tts_qa.accents_restored_count, 6)
+class TestFonWrittenTones(unittest.TestCase):
+    def test_reference_sentence(self) -> None:
+        self.assertEqual(
+            tones("Mɛjitɔ́ azɔ̌mɛví lɛ́ tɔn kplé ɖo síbígbe"),
+            "L-L-H L-LH-L-H H L H L H-H-L",
+        )
 
-    def test_context_rules_minimal_pairs(self) -> None:
-        # yi (go) vs yí (take/accept)
-        r_yi = self.annotator.annotate("un yi dotoxwe")
-        self.assertEqual(r_yi.words[1].profile, "L")
-        r_yih = self.annotator.annotate("dotoo ma yi gbe a")
-        self.assertEqual(r_yih.words[2].profile, "H")
+    def test_each_accent(self) -> None:
+        self.assertEqual(tones("á à ǎ â ā a"), "H L LH HL M L")
+        self.assertEqual(tones("ɔ́ ɔ̀ ɔ̌ ɛ́ ɛ̌"), "H L LH H LH")
 
-        # tɔn (possessive after plural) vs tɔ́n (go out)
-        r_poss = self.annotator.annotate("vi lɛ tɔn")
-        self.assertEqual(r_poss.words[2].profile, "L")
-        r_verb = self.annotator.annotate("e na tɔn")
-        self.assertEqual(r_verb.words[2].profile, "H")
+    def test_breve_is_read_as_caron(self) -> None:
+        self.assertEqual(tones("ă"), "LH")
 
-        # ɖo ... ɖó wɛ (progressive auxiliary + main verb 'have')
-        r_prog = self.annotator.annotate("vi ce ɖo zozo ɖo wɛ")
-        self.assertEqual(r_prog.words[2].profile, "L")
-        self.assertEqual(r_prog.words[4].profile, "H")
+    def test_no_dictionary(self) -> None:
+        # The tool reads the text as written: no accent, low tone, whatever the word.
+        self.assertEqual(tones("Mɛjitɔ azɔmɛvi"), "L-L-L L-L-L-L")
+        self.assertEqual(tones("zzzgbudu"), "L-L")
 
-        # xwédo (household) vs xwedó (follow)
-        r_foyer = self.annotator.annotate("xwedo ɔ bi")
-        self.assertEqual(r_foyer.words[0].profile, "H-L")
-        r_suivre = self.annotator.annotate("e na xwedo ali ɔ")
-        self.assertEqual(r_suivre.words[2].profile, "L-H")
+    def test_stray_space_before_accent(self) -> None:
+        self.assertEqual(tones("bɛ ́"), "H")
+
+    def test_rules_are_reported(self) -> None:
+        syls = ToneAnnotator("fon").annotate("azɔ̌ ɖé").words
+        self.assertEqual(syls[0].syllables[0].rules, ["FON-T6"])
+        self.assertEqual(syls[0].syllables[1].rules, ["FON-T3"])
+        self.assertEqual(syls[1].syllables[0].rules, ["FON-T1"])
+        self.assertTrue(syls[1].syllables[0].depressor)
+
+
+class TestFonSurfaceRules(unittest.TestCase):
+    def surface(self, text: str, variety: str | None = None) -> str:
+        return tones(text, surface=True, variety=variety)
+
+    def test_low_between_two_highs(self) -> None:
+        # Compound of the standard example: /xwèví-sà-tɔ́/ is pronounced [xwèvísá!tɔ́]
+        self.assertEqual(tones("xwèvísàtɔ́"), "L-H-L-H")
+        self.assertEqual(self.surface("xwèvísàtɔ́"), "L-H-H-!H")
+
+    def test_rising_after_high(self) -> None:
+        self.assertEqual(self.surface("ábǎ"), "H-H")
+
+    def test_rising_before_high(self) -> None:
+        self.assertEqual(self.surface("nǔɖé"), "L-H")
+
+    def test_rules_stop_at_word_limits(self) -> None:
+        self.assertEqual(self.surface("á bǎ"), "H LH")
+
+    def test_ouidah(self) -> None:
+        self.assertEqual(self.surface("mǐ wê", "ouidah"), "M M")
+
+    def test_unknown_variety(self) -> None:
+        with self.assertRaises(ValueError):
+            ToneAnnotator("fon", variety="nowhere")
+
+    def test_every_rule_has_a_reference(self) -> None:
+        rules = get_adapter("fon").rules
+        self.assertEqual(len({r.id for r in rules}), len(rules))
+        self.assertTrue(all(r.statement and r.reference for r in rules))
+        self.assertTrue(all(r.experimental for r in rules if r.kind == "surface"))
 
 
 if __name__ == "__main__":

@@ -1,6 +1,8 @@
-# Academic and Official References — Fongbe (`fon`)
+# Academic and official references for Fongbe (`fon`)
 
-This document tracks the linguistic, phonological, and orthographic sources supporting the **`fon`** adapter (`src/tonelayer/adapters/fon/`).
+This document lists the sources behind the rules of the **`fon`** adapter (`src/tonelayer/adapters/fon/rules.py`).
+
+Status of the rules: the syllable rules (FON-S) and the orthographic tone rules (FON-T) follow the official alphabet and the practical convention of the dictionaries below. The realization rules (FON-P) are experimental: they were written from secondary summaries of Lefebvre & Brousseau (2002) and still have to be checked against the grammar itself and against recordings.
 
 Open-access PDFs and original Markdown summaries may be stored alongside this file in `resources/fon/`. See [CONTRIBUTING.md](../../CONTRIBUTING.md) to add or refine references.
 

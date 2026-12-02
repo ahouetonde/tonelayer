@@ -1,4 +1,4 @@
-"""Command-line interface (CLI) for tonelayer."""
+"""Command line: tonelayer "text" prints the tones."""
 
 from __future__ import annotations
 
@@ -6,96 +6,33 @@ import argparse
 import json
 import sys
 from pathlib import Path
-from typing import Any
 
-from tonelayer.adapters.registry import list_adapters
+from tonelayer.adapters.registry import get_adapter, list_adapters
 from tonelayer.core.pipeline import ToneAnnotator
-from tonelayer.io_utils import format_qa_report, parse_input_file, serialize_output
+from tonelayer.io_utils import parse_input_file, serialize_output
 
 
 def build_arg_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    p = argparse.ArgumentParser(
         prog="tonelayer",
-        description="Extract and normalize tones from text transcriptions (text in -> tones out).",
+        description="Text in, tones out: applies the tone rules of a language to a text.",
     )
-    parser.add_argument(
-        "text",
-        nargs="?",
-        help="Sentence or transcription to annotate (otherwise use -i or stdin).",
-    )
-    parser.add_argument(
-        "-l",
-        "--lang",
-        default="fon",
-        help="Language code or adapter alias to use (default: fon).",
-    )
-    parser.add_argument(
-        "--list-langs",
-        action="store_true",
-        help="List all registered language adapters as JSON and exit.",
-    )
-    parser.add_argument(
-        "-i",
-        "--input",
-        type=Path,
-        help="Input plain text (.txt) or tab-separated (.tsv) file.",
-    )
-    parser.add_argument(
-        "--col",
-        help="Column name or 0-based index to read from a TSV input file.",
-    )
-    parser.add_argument(
-        "-o",
-        "--output",
-        type=Path,
-        help="Output file path (defaults to stdout).",
-    )
-    parser.add_argument(
-        "--tones-only",
-        action="store_true",
-        help="Output plain text tone profiles only (e.g. L-L-H L-LH-L-H) instead of JSON.",
-    )
-    parser.add_argument(
-        "--jsonl",
-        action="store_true",
-        help="Emit JSON Lines (one JSON object per line).",
-    )
-    parser.add_argument(
-        "--lexicon",
-        type=Path,
-        help="Additional custom tonal lexicon file (.json or .tsv/.txt).",
-    )
-    parser.add_argument(
-        "--no-lexicon",
-        action="store_true",
-        help="Disable the built-in unambiguous lexicon.",
-    )
-    parser.add_argument(
-        "--no-context",
-        action="store_true",
-        help="Disable contextual disambiguation rules.",
-    )
-    parser.add_argument(
-        "--prefer-text",
-        action="store_true",
-        help="When text diacritics conflict with lexicon/context, keep the text diacritic.",
-    )
-    parser.add_argument(
-        "--fallback-unmarked",
-        action="store_true",
-        help="Assign the adapter default tone to unmarked OOV vowels (not recommended for TTS QA).",
-    )
-    parser.add_argument(
-        "--report",
-        action="store_true",
-        help="Print a summary QA report to stderr.",
-    )
-    parser.add_argument(
-        "--compact",
-        action="store_true",
-        help="Emit compact single-line JSON.",
-    )
-    return parser
+    p.add_argument("text", nargs="?", help="Text to read (otherwise -i or standard input).")
+    p.add_argument("-l", "--lang", default="fon", help="Language code or alias (default: fon).")
+    p.add_argument("-i", "--input", type=Path, help="Input file, .txt or .tsv.")
+    p.add_argument("--col", help="Name or 0-based index of the text column of a .tsv file.")
+    p.add_argument("-o", "--output", type=Path, help="Output file (default: standard output).")
+    p.add_argument("--surface", action="store_true",
+                   help="Apply the realization rules: pronounced tones instead of written tones.")
+    p.add_argument("--variety", help="Regional variety for the realization rules (implies --surface).")
+    p.add_argument("--json", action="store_true",
+                   help="Detailed output: syllables, tones and the rule applied to each.")
+    p.add_argument("--jsonl", action="store_true", help="Detailed output, one JSON object per line.")
+    p.add_argument("--compact", action="store_true", help="With --json: single-line JSON.")
+    p.add_argument("--rules", action="store_true", help="Print the rules of the language and exit.")
+    p.add_argument("--list-langs", action="store_true", help="List the available languages and exit.")
+    p.add_argument("--tones-only", action="store_true", help=argparse.SUPPRESS)  # former default
+    return p
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -105,56 +42,43 @@ def main(argv: list[str] | None = None) -> int:
     if args.list_langs:
         print(json.dumps(list_adapters(), ensure_ascii=False, indent=2))
         return 0
+    if args.rules:
+        for r in get_adapter(args.lang).rules:
+            flag = " (experimental)" if r.experimental else ""
+            print(f"{r.id}  [{r.kind}{flag}]  {r.statement}\n        Reference: {r.reference}")
+        return 0
 
-    annotator = ToneAnnotator(
-        lang=args.lang,
-        extra_lexicon=args.lexicon,
-        use_lexicon=not args.no_lexicon,
-        use_context=not args.no_context,
-        prefer_text=args.prefer_text,
-        fallback_unmarked=args.fallback_unmarked,
-    )
+    try:
+        annotator = ToneAnnotator(args.lang, surface=args.surface, variety=args.variety)
+    except ValueError as exc:
+        parser.error(str(exc))
 
-    single_mode = False
+    single = False
     if args.input is not None:
-        entries = parse_input_file(args.input, col=args.col)
-        results = [annotator.annotate(text, entry_id=entry_id) for entry_id, text in entries]
+        results = [annotator.annotate(t, entry_id=i) for i, t in parse_input_file(args.input, col=args.col)]
     elif args.text is not None:
-        single_mode = True
-        results = [annotator.annotate(args.text)]
+        single, results = True, [annotator.annotate(args.text)]
     elif not sys.stdin.isatty():
-        stdin_text = sys.stdin.read().strip()
-        if not stdin_text:
+        lines = [l for l in sys.stdin.read().splitlines() if l.strip()]
+        if not lines:
             parser.error("Standard input is empty.")
-        lines = [line for line in stdin_text.splitlines() if line.strip()]
-        if len(lines) == 1:
-            single_mode = True
-            results = [annotator.annotate(lines[0])]
-        else:
-            results = [annotator.annotate(line, entry_id=str(idx)) for idx, line in enumerate(lines, start=1)]
+        single = len(lines) == 1
+        results = [annotator.annotate(l, entry_id=None if single else str(i)) for i, l in enumerate(lines, 1)]
     else:
-        parser.error("Provide input text as an argument, a file with -i, or via stdin.")
+        parser.error("Give a text as argument, a file with -i, or text on standard input.")
 
-    if args.report:
-        print(format_qa_report(results, annotator.adapter), file=sys.stderr)
-
-    if args.tones_only:
-        if single_mode:
-            serialized = results[0].global_profile
-        else:
-            serialized = "\n".join(
-                f"{r.entry_id}\t{r.global_profile}" if r.entry_id is not None else r.global_profile
-                for r in results
-            )
+    if args.json or args.jsonl:
+        data = results[0].to_dict() if single else [r.to_dict() for r in results]
+        out = serialize_output(data, jsonl=args.jsonl, compact=args.compact)
+    elif single:
+        out = results[0].profile
     else:
-        output_data: Any = results[0].to_dict() if single_mode else [r.to_dict() for r in results]
-        serialized = serialize_output(output_data, jsonl=args.jsonl, compact=args.compact)
+        out = "\n".join(f"{r.entry_id}\t{r.profile}" for r in results)
 
     if args.output is not None:
-        args.output.write_text(serialized + "\n", encoding="utf-8")
+        args.output.write_text(out + "\n", encoding="utf-8")
     else:
-        print(serialized)
-
+        print(out)
     return 0
 
 

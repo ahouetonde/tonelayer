@@ -81,6 +81,8 @@ def list_adapters() -> list[dict[str, object]]:
                 "lang_name": cls.lang_name,
                 "aliases": list(cls.aliases),
                 "tones": dict(cls.tone_names),
+                "varieties": list(cls.varieties),
+                "rules": len(cls.rules),
             }
         )
     return items

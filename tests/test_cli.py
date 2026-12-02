@@ -1,4 +1,4 @@
-"""Unit tests for the command-line interface (CLI)."""
+"""Command line: one text in, one tone string out."""
 
 from __future__ import annotations
 
@@ -6,52 +6,41 @@ import io
 import json
 import tempfile
 import unittest
-from contextlib import redirect_stderr, redirect_stdout
+from contextlib import redirect_stdout
 from pathlib import Path
 
 from tonelayer.cli import main
 
 
-class TestCLI(unittest.TestCase):
-    def test_list_langs(self) -> None:
-        buf = io.StringIO()
-        with redirect_stdout(buf):
-            rc = main(["--list-langs"])
-        self.assertEqual(rc, 0)
-        data = json.loads(buf.getvalue())
-        self.assertTrue(any(item["lang_code"] == "fon" for item in data))
+def run(*argv: str) -> str:
+    buf = io.StringIO()
+    with redirect_stdout(buf):
+        code = main(list(argv))
+    assert code == 0
+    return buf.getvalue().strip()
 
-    def test_tones_only_single_sentence(self) -> None:
-        buf = io.StringIO()
-        with redirect_stdout(buf):
-            rc = main(["--lang", "fon", "--tones-only", "Mɛjitɔ́ azɔ̌mɛví lɛ́ tɔn kplé ɖo síbígbe"])
-        self.assertEqual(rc, 0)
-        self.assertEqual(buf.getvalue().strip(), "L-L-H L-LH-L-H H L H L H-H-L")
 
-    def test_direct_text_and_report(self) -> None:
-        out_buf = io.StringIO()
-        err_buf = io.StringIO()
-        with redirect_stdout(out_buf), redirect_stderr(err_buf):
-            rc = main(["--lang", "fon", "--report", "axɔ́sú ɔ́ wá"])
-        self.assertEqual(rc, 0)
-        payload = json.loads(out_buf.getvalue())
-        self.assertEqual(payload["global_profile"], "L-H-H H H")
-        self.assertIn("TTS QA Report", err_buf.getvalue())
+class TestCli(unittest.TestCase):
+    def test_text_in_tones_out(self) -> None:
+        self.assertEqual(run("Mɛjitɔ́ azɔ̌mɛví lɛ́ tɔn"), "L-L-H L-LH-L-H H L")
 
-    def test_tsv_input_jsonl_output_file(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            tsv = Path(tmp) / "in.tsv"
-            tsv.write_text("id\ttext\n1\taxɔ́sú ɔ́ wá\n2\tmǐ nɔ́ ɖu nǔ\n", encoding="utf-8")
-            out_path = Path(tmp) / "out.jsonl"
+    def test_surface(self) -> None:
+        self.assertEqual(run("--surface", "xwèvísàtɔ́"), "L-H-H-!H")
 
-            rc = main(["--lang", "fon", "-i", str(tsv), "--jsonl", "-o", str(out_path)])
-            self.assertEqual(rc, 0)
-            lines = out_path.read_text(encoding="utf-8").strip().splitlines()
-            self.assertEqual(len(lines), 2)
-            row1 = json.loads(lines[0])
-            row2 = json.loads(lines[1])
-            self.assertEqual(row1["id"], "1")
-            self.assertEqual(row2["global_profile"], "LH H L LH")
+    def test_json(self) -> None:
+        data = json.loads(run("--json", "azɔ̌"))
+        self.assertEqual(data["tones"], "L-LH")
+        self.assertEqual(data["words"][0]["syllables"][1]["rules"], ["FON-T3"])
+
+    def test_file(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "in.tsv"
+            path.write_text("id\ttext\na1\tɖé wǎ\na2\tkplé\n", encoding="utf-8")
+            self.assertEqual(run("-i", str(path)), "a1\tH LH\na2\tH")
+
+    def test_rules_and_languages(self) -> None:
+        self.assertIn("FON-T6", run("--rules"))
+        self.assertEqual(json.loads(run("--list-langs"))[0]["lang_code"], "fon")
 
 
 if __name__ == "__main__":

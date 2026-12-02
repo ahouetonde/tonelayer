@@ -1,118 +1,43 @@
 # Contributing to tonelayer
 
-Contributions are warmly welcomed — **whether you are a developer, linguist, researcher, or native speaker**.
+Developers, linguists and native speakers are all welcome. There are three ways to help.
 
-There are **3 main ways** to contribute to `tonelayer`:
+## 1. Correct or add a rule
 
-1. **Fix an existing rule** (lexicon, contextual disambiguation, syllabification, or conflict handling)
-2. **Provide an academic or official reference** to support or refine a rule
-3. **Propose or implement a new tonal language**
+A rule is a statement about the language, not about one word: how syllables are cut, which tone
+an accent writes, how a written tone is pronounced. If a tone comes out wrong, the question is
+which rule is wrong or missing.
 
----
+1. Open an issue with the text, the tones you get and the tones you expect.
+2. Change the rule in the adapter (`src/tonelayer/adapters/<lang>/rules.py` or `adapter.py`).
+3. Give its statement and its reference in the `RULES` list, and add a test in `tests/`.
 
-## 1. Fix an Existing Rule
+A rule that cannot be stated without listing words does not belong here. Word lists and accent
+restoration are the job of a dictionary.
 
-Spotted a wrong tone prediction, a false conflict, an ambiguous minimal pair mistakenly placed in the unambiguous lexicon, or an overly broad context rule?
+## 2. Bring a reference
 
-### Without writing code (via GitHub Issue)
-Open an issue using the **"1. Fix an existing rule"** template and include:
-- the target language (`fon`, etc.);
-- the exact word or sentence;
-- the current output produced by `tonelayer`;
-- the expected output and linguistic justification (with a citation if available in `resources/<lang>/REFERENCES.md`).
+Grammars, phonological descriptions and official orthographies are what the rules rest on. Add
+them to `resources/<lang>/REFERENCES.md` and say which rule they support, contradict or would
+allow adding. Open-access PDFs can be stored next to that file. Checking an experimental rule
+against the source it claims is especially useful.
 
-### Via Pull Request
-1. Update the relevant language adapter (e.g. `src/tonelayer/adapters/fon/lexicon.py`, `context_rules.py`, or `adapter.py`).
-2. Add a regression test in `tests/test_<lang>_adapter.py`.
-3. Verify that all unit tests pass:
-   ```bash
-   PYTHONPATH=src python3 -m unittest discover -s tests -v
-   ```
+## 3. Add a language
 
----
+Either open an issue describing the language (tones, how the orthography writes them, tone of a
+vowel without accent, references), or write the adapter:
 
-## 2. Provide an Academic or Official Reference
+- subclass `LanguageAdapter` and implement `syllabify(word)`;
+- declare `mark_rules`, `unmarked_tone` and `unmarked_rule`. Leave `unmarked_tone` to `None` if
+  the orthography does not say which tone an unmarked vowel carries: the tool answers `?`;
+- list every rule in `rules`, with its reference;
+- optionally implement `apply_surface_rules` for pronounced tones, and mark those rules
+  experimental until they are checked against recordings.
 
-High-quality tonal annotation for TTS relies on **verifiable linguistic sources** (grammars, dictionaries, theses, phonology papers, and official national orthography standards).
+`examples/custom_adapter_example.py` is a complete small adapter. An adapter can live in this
+repository or in its own package, registered through the `tonelayer.adapters` entry point.
 
-You can contribute without writing code by:
-- opening an issue using the **"2. Provide an academic or official reference"** template (you can paste a URL/DOI or attach an open-access PDF/document directly);
-- or submitting a Pull Request that adds:
-  - the bibliographic citation and URL/DOI to `resources/<lang_code>/REFERENCES.md` (e.g. [resources/fon/REFERENCES.md](resources/fon/REFERENCES.md));
-  - and, if the document is **openly redistributable** (< 15 MB), the PDF or Markdown summary under `resources/<lang_code>/` (see [resources/README.md](resources/README.md)).
-
-Especially valuable references include:
-- descriptions of tone inventories (underlying lexical tones vs. surface phonetic realizations);
-- tone sandhi, downstep, and consonant-tone interaction rules (e.g. depressor consonants);
-- official orthography standards and diacritic marking conventions;
-- verified tonal minimal pairs and reference dictionaries.
-
----
-
-## 3. Propose a New Language
-
-### Option A — Propose the language (no code required)
-Open an issue using the **"3. Propose a new language"** template with:
-- the language name and ISO 639-3 code (e.g. `yor`, `ewe`, `guw`, `ibo`, `lin`, `vie`);
-- its tone inventory and orthographic marking conventions;
-- example minimal pairs and test sentences;
-- available academic/official references or open lexicons.
-
-### Option B — Implement a Language Adapter (Pull Request or external plugin)
-
-#### 1. Create the adapter package
-Create `src/tonelayer/adapters/<iso_639_3>/` containing:
-- `adapter.py`: your `<Lang>Adapter(LanguageAdapter)` subclass;
-- `lexicon.py` *(optional)*: unambiguous tonal lexicon;
-- `context_rules.py` *(optional)*: contextual disambiguation rules for minimal pairs/triplets;
-- `__init__.py`: exports `<Lang>Adapter`.
-
-#### 2. Implement the `LanguageAdapter` contract
-Only `lang_code`, `lang_name`, and `syllabify()` are **required** to get started (see [examples/custom_adapter_example.py](examples/custom_adapter_example.py)):
-
-```python
-from tonelayer.adapters.base import LanguageAdapter
-from tonelayer.models import GraphicSyllable
-
-
-class EweAdapter(LanguageAdapter):
-    lang_code = "ewe"
-    lang_name = "Eʋegbe (Ewe)"
-    aliases = ("ewegbe", "eʋegbe")
-
-    tone_names = {"H": "high", "L": "low", "LH": "rising", "HL": "falling", "M": "mid"}
-    unmarked_candidates = ("L", "M")
-    default_unmarked_tone = "L"
-    canonical_unmarked_tone = "L"
-
-    def syllabify(self, word: str) -> list[GraphicSyllable]:
-        ...
-```
-
-Optional hooks you can override as needed:
-- `normalize_key(word)`: normalize language-specific orthographic variants (e.g. `ð -> ɖ`, `ε -> ɛ`).
-- `build_default_lexicon()` and `lookup_lexicon(word, lexicon)`: unambiguous lexicon + productive morphology.
-- `is_ambiguous(base)`, `ambiguous_forms(base)`, `resolve_context(tokens, bases, index, text=...)`: contextual disambiguation.
-- `detect_convention(syllables)`: orthographic convention detection.
-
-#### 3. Register the adapter
-- **Built into this repo**: register it in `src/tonelayer/adapters/registry.py`, add the entry in `pyproject.toml` under `[project.entry-points."tonelayer.adapters"]`, and create `resources/<iso_639_3>/REFERENCES.md`.
-- **As a standalone third-party pip package**: expose the entry point in your `pyproject.toml`:
-  ```toml
-  [project.entry-points."tonelayer.adapters"]
-  ewe = "tonelayer_ewe:EweAdapter"
-  ```
-  `tonelayer --lang ewe` will automatically discover it after `pip install`.
-
-#### 4. Write unit tests
-Add `tests/test_<lang>_adapter.py` covering:
-- syllabification (simple vowels, nasal vowels, long/double vowels, elisions, syllabic nasals);
-- unmarked OOV vowels (must remain `tone=None`, `source="unresolved"` by default);
-- lexicon accent restoration and conflict detection;
-- key contextual disambiguation rules;
-- zero overlap between the unambiguous lexicon and ambiguous forms.
-
-Run the test suite before opening your Pull Request:
+## Checks before a pull request
 
 ```bash
 PYTHONPATH=src python3 -m unittest discover -s tests -v

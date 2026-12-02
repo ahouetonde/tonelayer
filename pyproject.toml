@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "tonelayer"
-version = "0.1.0"
-description = "Simple, extensible tone extraction and normalization toolkit for tonal languages (text in -> tones out) with pluggable language adapters."
+version = "0.2.0"
+description = "Text in, tones out: reads the tones of a text in a tonal language by applying the rules of its orthography and phonology. No dictionary."
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.10"
